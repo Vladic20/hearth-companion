@@ -44,8 +44,33 @@ Everything in Hearth is 100% open-source under the Apache 2.0 license, divided i
 
 ---
 
-### 6. Please provide demo or trial links*
+### 6. How much grant funding are you asking for?*
+**$25,000 (25k)**
 
-- **GitHub Repository**: `https://github.com/your-username/hearth-companion`
+---
+
+### 7. What would the grant unlock?*
+
+We have already built the entire software codebase and verified it with 42 automated tests. This grant will unlock the jump from code on a computer to real help for real elderly people in their homes.
+
+In the next 4 months, this funding will allow us to:
+
+1. **Run a real-world pilot with 15–20 elderly people living alone**:
+   We will buy cheap mini-PCs ($150 each), set up the software, and give them to families. Seniors won't need smartphones or apps—they will simply answer their normal landline or button phone once a day.
+
+2. **Improve real-life safety detection**:
+   We will test and fine-tune our system to reliably catch signs of falls, sudden confusion, or scam phone calls, while keeping 100% of family conversations private inside the home.
+
+3. **Release a simple 20-minute installation kit**:
+   We will package the software so any family or charity can install Hearth on a cheap mini-PC in 20 minutes without technical skills.
+
+**The main problem this solves:**
+Right now, families have only two bad choices: leave an elderly parent alone without support, or use commercial AI apps that spy on their private life and try to keep them addicted to a bot. This grant proves that a simple, cheap, private open-source device can keep seniors safe and bring them closer to their families.
+
+---
+
+### 8. Please provide demo or trial links*
+
+- **GitHub Repository**: `https://github.com/Vladic20/hearth-companion`
 - **Architecture & Privacy Specification**: `file:///C:/Users/vlad_/Desktop/ai%20companion%20elderly/docs/ARCHITECTURE.md`
 - **Automated Test Suite & Benchmarks**: 42 passing tests (`python -m pytest tests/`)
