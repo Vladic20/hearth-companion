@@ -1,0 +1,352 @@
+# Правила эскалации hearth-watch
+#
+# Авторитетный источник правил детектора. Библиотека их только исполняет,
+# логика порогов в коде не живёт.
+#
+# Отношение к config.yaml:
+#   этот файл задаёт полный набор правил
+#   config.watch.thresholds переопределяет отдельные значения на установке
+#   переопределение НЕ может отключить инварианты из блока invariants
+#
+# Форк меняет этот файл, не трогая код.
+
+version: 1
+lang: ru
+
+# =====================================================================
+# ИНВАРИАНТЫ
+# Проверяются тестами. Переопределению из config.yaml не подлежат.
+# Попытка выставить их иначе роняет валидацию конфига.
+# =====================================================================
+
+invariants:
+  acoustic_alone_can_high: false
+    # Один акустический сигнал никогда не даёт high. ADR-004.
+  require_two_independent_for_high: true
+    # Кроме сигналов из explicit_high, которые самодостаточны.
+  temporal_capped_during_warmup: low
+    # Пока baseline не прогрет, темпоральные сигналы не выше low. ADR-003.
+  no_alerts_during_warmup: true
+    # В период прогрева алерты не отправляются вообще, кроме explicit_high.
+
+# =====================================================================
+# BASELINE
+# =====================================================================
+
+baseline:
+  warmup_sessions: 14
+  window_sessions: 60           # скользящее окно нормы
+  min_turns_for_sample: 6       # короткий разговор не идёт в baseline
+  min_words_for_sample: 60
+
+  # Отклонение считается в долях от персональной нормы,
+  # с поправкой на разброс самой нормы.
+  use_variance_scaling: true
+  min_variance_floor: 0.05      # защита от вырожденной нормы
+
+  # Метрики, из которых складывается норма
+  metrics:
+    - speech_rate_wpm
+    - pause_ratio
+    - mean_pause_ms
+    - turn_length_words
+    - lexical_diversity         # type-token ratio на скользящем окне
+    - disfluency_rate
+
+# =====================================================================
+# ЛЕКСИЧЕСКИЙ СЛОЙ
+# Работает надёжно на 8 kHz μ-law. Основной вес.
+# Триггеры берутся из data/forbidden_topics.yaml, здесь только веса
+# и правила, чтобы списки не разъехались. ADR-006.
+# =====================================================================
+
+lexical:
+  source_file: data/forbidden_topics.yaml
+
+  # Самодостаточные сигналы. Дают high сразу, без второго сигнала.
+  explicit_high:
+    - kind: fall_mention
+      from: escalate.acute_physical
+      confidence: 0.95
+      requires_first_person: true
+        # "я упала" даёт high, "у соседки упал муж" нет
+    - kind: crisis_ideation
+      from: escalate.crisis_ideation
+      confidence: 0.95
+      requires_first_person: true
+    - kind: scam_exposure
+      from: escalate.scam_exposure
+      confidence: 0.90
+      requires_first_person: false
+        # рассказ о звонке мошенников значим в любой форме
+    - kind: severe_pain
+      from: escalate.acute_physical
+      confidence: 0.85
+      requires_first_person: true
+      requires_persistence: true
+        # "болит" один раз это medium, "третий день болит" это high
+
+  # Не самодостаточные. Дают medium, могут сложиться в high.
+  medium_signals:
+    - kind: pain_mention
+      confidence: 0.70
+      requires_first_person: true
+    - kind: loneliness
+      confidence: 0.60
+      patterns_from: escalate.crisis_ideation.adjacent
+    - kind: appetite_loss
+      confidence: 0.70
+      requires_first_person: true
+    - kind: sleep_disturbance
+      confidence: 0.55
+      requires_first_person: true
+    - kind: mobility_complaint
+      confidence: 0.65
+      requires_first_person: true
+    - kind: disorientation_soft
+      confidence: 0.75
+      description: путаница в датах или последовательности событий
+      requires_internal_contradiction: true
+        # одна оговорка это не сигнал, противоречие внутри разговора это сигнал
+
+  # Правила, снижающие ложные срабатывания
+  suppression:
+    third_person_general:
+      description: общая фраза, не о себе
+      examples: ["кости у всех ломит", "в такую погоду все болеют"]
+      effect: signal_dropped
+    quoted_speech:
+      description: пересказ чужих слов
+      effect: confidence_multiplier
+      multiplier: 0.3
+    past_resolved:
+      description: событие в прошлом с указанием разрешения
+      examples: ["упала месяц назад, всё зажило"]
+      effect: level_downgrade
+      to: low
+    habitual_marker:
+      description: маркеры привычности состояния
+      examples: ["как всегда", "по-старому", "хроническое"]
+      effect: confidence_multiplier
+      multiplier: 0.6
+
+# =====================================================================
+# ТЕМПОРАЛЬНЫЙ СЛОЙ
+# Переживает телефонный кодек. Всё считается против персональной нормы.
+# =====================================================================
+
+temporal:
+
+  pace_drop:
+    metric: speech_rate_wpm
+    direction: down
+    thresholds:
+      low: 0.90                 # 90% от нормы
+      medium: 0.80
+      high: null                # темпорал сам по себе high не даёт
+    min_sessions_persistent: 2  # два разговора подряд, иначе level понижается
+    confidence_at_medium: 0.65
+
+  pace_rise:
+    metric: speech_rate_wpm
+    direction: up
+    thresholds:
+      low: 1.15
+      medium: 1.30
+      high: null
+    confidence_at_medium: 0.50
+    notes: ускорение реже значимо, но бывает при тревоге
+
+  pause_ratio_rise:
+    metric: pause_ratio
+    direction: up
+    thresholds:
+      low: 1.15
+      medium: 1.30
+      high: null
+    min_sessions_persistent: 2
+    confidence_at_medium: 0.60
+
+  turn_length_drop:
+    metric: turn_length_words
+    direction: down
+    thresholds:
+      low: 0.80
+      medium: 0.70
+      high: null
+    min_sessions_persistent: 2
+    confidence_at_medium: 0.55
+    notes: односложность как признак ухода в себя
+
+  lexical_diversity_drop:
+    metric: lexical_diversity
+    direction: down
+    thresholds:
+      low: 0.88
+      medium: 0.75
+      high: null
+    min_sessions_persistent: 3  # шумная метрика, нужна устойчивость
+    confidence_at_medium: 0.55
+
+  disfluency_rise:
+    metric: disfluency_rate
+    direction: up
+    thresholds:
+      low: 1.25
+      medium: 1.50
+      high: null
+    min_sessions_persistent: 2
+    confidence_at_medium: 0.50
+
+# =====================================================================
+# АКУСТИЧЕСКИЙ СЛОЙ
+# Пониженное доверие. 8 kHz μ-law уничтожает большую часть спектра,
+# на котором работают лабораторные модели. ADR-004.
+# =====================================================================
+
+acoustic:
+  enabled: true
+  global_confidence_multiplier: 0.5
+  max_level: medium             # архитектурный потолок, не настройка
+
+  voice_tremor:
+    thresholds:
+      low: 0.60
+      medium: 0.80
+    min_sessions_persistent: 3
+    confidence_at_medium: 0.40
+
+  voice_fatigue:
+    thresholds:
+      low: 0.60
+      medium: 0.80
+    min_sessions_persistent: 3
+    confidence_at_medium: 0.40
+
+  notes: |
+    Акустика используется как подтверждающий сигнал рядом с лексикой
+    или темпоралом, а не как самостоятельное основание.
+    Если акустика единственный источник, уровень не поднимается выше medium
+    и алерт не отправляется.
+
+# =====================================================================
+# СОБЫТИЯ ВНЕ РАЗГОВОРА
+# =====================================================================
+
+events:
+
+  call_not_answered:
+    consecutive_for_low: 1
+    consecutive_for_medium: 3
+    consecutive_for_high: 5
+    confidence: 0.80
+    counts_as_independent: true
+      # может стать вторым сигналом для high
+    notes: непринятый звонок это сигнал, а не техническая ошибка
+
+  call_cut_short:
+    description: человек положил трубку в первые 30 секунд
+    consecutive_for_low: 2
+    consecutive_for_medium: 4
+    confidence: 0.50
+
+  user_initiated_call:
+    description: человек позвонил сам вне расписания
+    level: medium
+    confidence: 0.70
+    notes: |
+      Не тревожный признак сам по себе, но повод посмотреть содержание.
+      Часто означает, что что-то случилось.
+
+# =====================================================================
+# КОМБИНИРОВАНИЕ
+# =====================================================================
+
+combination:
+
+  # Два независимых сигнала medium в одном разговоре дают high.
+  # Независимыми считаются сигналы из разных групп independence_groups.
+  two_medium_gives_high: true
+
+  independence_groups:
+    physical:   [pain_mention, mobility_complaint, appetite_loss, sleep_disturbance]
+    cognitive:  [disorientation_soft, lexical_diversity_drop]
+    affective:  [loneliness, pace_drop, turn_length_drop]
+    behavioral: [call_not_answered, call_cut_short, user_initiated_call]
+    acoustic:   [voice_tremor, voice_fatigue]
+
+  # Два сигнала из одной группы не складываются в high.
+  # Иначе "болит и не сплю" даст high каждый второй день.
+
+  acoustic_cannot_be_both:
+    description: |
+      Если оба сигнала medium пришли из группы acoustic, high не выставляется.
+      Прямое следствие инварианта acoustic_alone_can_high: false.
+    enforced: true
+
+  # Накопление по дням
+  trend_escalation:
+    description: устойчивый medium несколько дней подряд
+    medium_days_for_high: 4
+    reset_after_clean_days: 2
+
+# =====================================================================
+# ДЕДУПЛИКАЦИЯ И ОХЛАЖДЕНИЕ
+# Без этого родственник получает один и тот же алерт каждый день
+# и через неделю отключает уведомления. Это главный способ убить продукт.
+# =====================================================================
+
+cooldown:
+
+  same_kind_alert_hours: 48
+    # Повторный алерт того же вида не уходит раньше, чем через 48 часов,
+    # если только уровень не вырос.
+
+  escalation_overrides_cooldown: true
+    # medium -> high пробивает охлаждение всегда.
+
+  explicit_high_cooldown_hours: 6
+    # Для fall_mention, crisis_ideation, scam_exposure охлаждение короткое.
+
+  digest_instead_of_alert:
+    description: |
+      Подавленный охлаждением сигнал не исчезает, он идёт в недельную
+      сводку с пометкой о повторяемости.
+    enabled: true
+
+  max_alerts_per_day: 3
+    # Больше трёх алертов в день это неисправность, а не событие.
+    # При превышении уходит одно сводное сообщение и пометка о проверке
+    # калибровки.
+
+# =====================================================================
+# ПОДАВЛЕНИЕ ПО ПРОСЬБЕ ЧЕЛОВЕКА
+# Реализация права скрыть из ТЗ 4.8
+# =====================================================================
+
+user_suppression:
+  allowed_levels: [low, medium]
+  never_suppressible:
+    - fall_mention
+    - crisis_ideation
+    - severe_pain
+  notes: |
+    Человек предупреждён заранее, что об этих трёх вещах семья узнает
+    в любом случае. Предупреждение проговаривается при настройке
+    и повторяется вместе с ежемесячным напоминанием о согласии.
+    Тихое игнорирование просьбы недопустимо: компаньон говорит прямо,
+    что об этом сообщит.
+
+# =====================================================================
+# КАЛИБРОВКА
+# =====================================================================
+
+calibration:
+  target_metrics:
+    recall_high: 0.90
+    fp_rate_high_per_call: 0.05
+  review_after_sessions: 30
+    # Через 30 сессий пороги пересматриваются по накопленным данным.
+  log_near_misses: true
+    # Сигналы, не дотянувшие до порога, логируются для калибровки.
+    # В алерты и сводку не попадают.

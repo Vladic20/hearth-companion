@@ -1,0 +1,12 @@
+opportunities:
+  - id: check_essay
+    title: Проверка сочинения
+    description: Помочь пятикласснику проверить грамотность в сочинении
+    required_competencies:
+      - учитель
+      - русский язык
+  - id: plant_advice
+    title: Совет по растениям
+    description: Подсказать, как пересаживать фикус осенью
+    required_competencies:
+      - садоводство

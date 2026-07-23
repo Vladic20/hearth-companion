@@ -1,0 +1,17 @@
+Metadata-Version: 2.4
+Name: hearth-guard
+Version: 0.1.0
+Summary: Hearth Guard: open-source safety guardrails for conversational AI companions
+Author: Hearth Team
+License: Apache-2.0
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+License-File: LICENSE
+Requires-Dist: pyyaml>=6.0
+Provides-Extra: test
+Requires-Dist: pytest>=7.0; extra == "test"
+Dynamic: license-file
+
+# hearth-guard
+
+Open-source safety guardrails for conversational AI. Licensed under Apache 2.0.

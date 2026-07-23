@@ -1,0 +1,9 @@
+LICENSE
+README.md
+pyproject.toml
+hearth_watch/__init__.py
+hearth_watch.egg-info/PKG-INFO
+hearth_watch.egg-info/SOURCES.txt
+hearth_watch.egg-info/dependency_links.txt
+hearth_watch.egg-info/requires.txt
+hearth_watch.egg-info/top_level.txt

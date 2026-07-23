@@ -1,0 +1,13 @@
+# Asterisk setup for Hearth node
+# Docker compose configuration for running Asterisk locally in node container.
+
+version: '3.8'
+
+services:
+  asterisk:
+    image: andrius/asterisk:latest
+    container_name: hearth-asterisk
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./config/asterisk:/etc/asterisk

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hearth-guard"
+version = "0.1.0"
+description = "Hearth Guard: open-source safety guardrails for conversational AI companions"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Hearth Team" }]
+requires-python = ">=3.11"
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]

@@ -1,0 +1,17 @@
+Metadata-Version: 2.4
+Name: hearth-watch
+Version: 0.1.0
+Summary: Hearth Watch: open-source detection of alarm signals for elderly care
+Author: Hearth Team
+License: Apache-2.0
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+License-File: LICENSE
+Requires-Dist: pyyaml>=6.0
+Provides-Extra: test
+Requires-Dist: pytest>=7.0; extra == "test"
+Dynamic: license-file
+
+# hearth-watch
+
+Open-source library for alarm signal detection. Licensed under Apache 2.0.

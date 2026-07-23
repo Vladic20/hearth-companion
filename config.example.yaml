@@ -1,0 +1,198 @@
+# Конфигурация узла Hearth
+# Скопировать в config.yaml и заполнить.
+# Секреты (SIP-пароль, токен бота) идут в .env, не сюда.
+
+version: 1
+
+# Профиль железа задаётся явно, автодетекта нет. См. ADR-008.
+# minimal: 4 ядра ARM, 8 ГБ RAM, без GPU
+# target:  N100 или Orange Pi 5+, 16 ГБ RAM
+profile: minimal
+
+locale:
+  lang: ru              # ru | en | lv
+  timezone: Europe/Riga
+
+# ---------------------------------------------------------------- человек
+
+user:
+  name: "Мария Петровна"
+  phone: "+371XXXXXXXX"
+  # Согласие записывается голосом при первой настройке.
+  # Без него узел не делает ни одного звонка. См. T-050.
+  consent:
+    recorded_at: null
+    audio_path: null
+    monthly_reminder: true
+
+  call_schedule:
+    time: "10:00"
+    jitter_minutes: 20        # окно сдвига, чтобы не выглядеть роботом
+    retries: 3
+    retry_interval_minutes: 25
+    days: [mon, tue, wed, thu, fri, sat, sun]
+
+  # Учитывается при подборе тем и темпа
+  speech:
+    expect_slow: true
+    hearing_impaired: false
+
+# ------------------------------------------------------------- контакты
+
+contacts:
+  - name: "Анна"
+    relation: "дочь"
+    phone: "+371XXXXXXXX"
+    channel: phone
+    alert_recipient: true
+    alert_levels: [high]
+    digest: weekly
+  - name: "Соседка Валя"
+    relation: "соседка"
+    phone: "+371XXXXXXXX"
+    channel: in_person
+    alert_recipient: false
+
+# --------------------------------------------------------------- модели
+
+asr:
+  engine: faster-whisper
+  model: small            # small на minimal, medium на target
+  compute_type: int8
+  language: ru
+  streaming: true
+
+turn_detection:
+  silence_ms: 1200        # поднято под медленную речь пожилых
+  min_speech_ms: 250
+  barge_in: true
+  barge_in_threshold_db: -32
+
+llm:
+  backend: llama.cpp      # llama.cpp | ollama
+  model: qwen3-4b-instruct-q4
+  max_tokens: 180         # длинные ответы ломают разговор
+  temperature: 0.7
+  stream: true
+
+  # Опциональный адаптер на закрытый API. См. ADR-002.
+  # Выключен по умолчанию. Включение требует явного согласия
+  # пользователя, потому что разговоры уйдут наружу.
+  cloud_adapter:
+    enabled: false
+    provider: null        # anthropic | openai
+    user_informed: false  # узел не стартует с enabled: true и false здесь
+
+tts:
+  engine: piper           # piper на minimal, vibevoice на target
+  voice: ru_RU-irina-medium
+  output_format: mulaw_8000   # синтез сразу в формат транспорта
+  stream: true
+
+embeddings:
+  model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+  runtime: onnx
+  device: cpu
+  dim: 384
+
+# ----------------------------------------------------------- телефония
+
+telephony:
+  backend: asterisk       # asterisk | mock | twilio (демо взаимозаменяемости)
+  sip:
+    host: "sip.provider.example"
+    username: "hearth"
+    # пароль в .env как HEARTH_SIP_PASSWORD
+    from_number: "+371XXXXXXXX"
+  ari:
+    url: "http://localhost:8088"
+    username: "hearth"
+    # пароль в .env как HEARTH_ARI_PASSWORD
+
+# ------------------------------------------------------------- детектор
+
+watch:
+  rules_file: data/watch_rules.yaml
+  baseline:
+    warmup_sessions: 14   # до этого темпоральные сигналы не выше low
+    window_sessions: 60   # скользящее окно нормы
+
+  thresholds:
+    pace_drop_ratio: 0.80         # medium при падении темпа ниже 80% нормы
+    pause_ratio_rise: 1.30
+    turn_length_drop_ratio: 0.70
+
+  escalation:
+    require_two_independent_for_high: true
+    acoustic_alone_can_high: false      # инвариант, менять нельзя
+    missed_calls_for_medium: 3
+
+# ----------------------------------------------------------- guardrails
+
+guard:
+  topics_file: data/forbidden_topics.yaml
+  check_output_granularity: sentence     # не whole_response, ломает стрим
+  max_consecutive_redirects: 2
+
+# --------------------------------------------------------------- reach
+
+reach:
+  nudge_after_days_without_contact: 5
+  bridge_enabled: true                    # соединять звонок прямо из диалога
+  unhealthy_ratio_window_days: 21
+  report_unhealthy_to_family: true        # обязательно true, см. ТЗ 4.4
+
+# --------------------------------------------------------------- смысл
+
+meaning:
+  enabled: true
+  competencies: []          # заполняется из профиля в первых разговорах
+  opportunities_file: data/opportunities.yaml
+  record_oral_history: true
+
+# --------------------------------------------------------------- алерты
+
+alerts:
+  channels:
+    telegram:
+      enabled: true
+      # токен в .env как HEARTH_TELEGRAM_TOKEN
+      chat_ids: []
+    sms:
+      enabled: false
+  # Содержимое строго по контракту, транскрипт не отправляется никогда.
+  include_quote: true
+  quote_max_chars: 120
+  max_delay_seconds: 60
+
+digest:
+  weekly:
+    enabled: true
+    day: sun
+    time: "18:00"
+
+# --------------------------------------------------------------- данные
+
+storage:
+  db_path: ./data/hearth.db
+  # См. ADR-009. Включение требует отдельного согласия.
+  store_audio:
+    enabled: false
+    retention_days: 7
+    consent_recorded_at: null
+  transcript_retention_days: 365
+
+privacy:
+  bind_host: "127.0.0.1"     # веб-интерфейс только локально
+  allow_external_access: false
+  telemetry:
+    enabled: true
+    contains_content: false  # инвариант, проверяется тестом T-061
+    local_only: true
+
+# ------------------------------------------------------------- пороги
+
+sla:
+  latency_p50_ms: 1100       # для profile: minimal
+  latency_p95_ms: 1800
+  alert_delay_max_s: 60
